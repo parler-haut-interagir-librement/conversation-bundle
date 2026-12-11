@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=26ecfb961e492a6eb78461a48dab928620864d010e7f832860a34b464b6a5342 -->
+<!-- phil-dev source-sha256=67c3161c13f3f87a67a6b79941a645b0ec391af0a73f6165f412cc6a6f9512f5 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -7,9 +7,14 @@ Tous les changements notables de `phil/conversation-bundle` sont consignés dans
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
 
-## Non publié
+## 0.1.4-alpha - 2026-12-11
 
-La prochaine version est la 0.1.3-alpha.
+### Sécurité
+
+- Exige Symfony UX 3.9 (`symfony/ux-twig-component`), pour son durcissement des requêtes auxquelles les composants
+  répondent ; les versions antérieures ne sont plus acceptées.
+
+## 0.1.3-alpha - 2026-12-08
 
 Documentation seulement.
 
