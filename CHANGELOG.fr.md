@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=67c3161c13f3f87a67a6b79941a645b0ec391af0a73f6165f412cc6a6f9512f5 -->
+<!-- phil-dev source-sha256=71ad065ad2cb44d7f1b53bf84f0685ce6964b57e8eab34bfc314da8373f70b87 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,36 @@
 Tous les changements notables de `phil/conversation-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.2.0-alpha - 2026-12-16
+
+### Ajouté
+
+- `Conversations::markRead()` prend la séquence jusqu'à laquelle le lecteur a lu, jamais au-delà du dernier message ;
+  sans elle, la conversation est lue jusqu'à son dernier message, comme avant.
+- La route `phil_conversation_read` (`POST /{id}/read`) marque une conversation comme lue jusqu'au message `up_to`, avec
+  le jeton CSRF des formulaires. La page d'une conversation montre son formulaire sur les derniers messages, masqué quand
+  rien n'est non lu, et le contrôleur Stimulus `phil--conversation-bundle--thread`, désormais sur toute page d'une
+  conversation, le soumet à l'ouverture de la page et après chaque message que le temps réel charge.
+
+### Modifié
+
+- Les dépendances de développement prennent `phil/privacy-bundle` 0.6 et `phil/ux-kit` 0.9, les versions mineures
+  publiées le 2026-12-11, et aucune plus ancienne.
+
+### Sécurité
+
+- Lire une conversation ne change plus son état de lecture sans vérification CSRF. Les pages
+  `phil_conversation_thread` et `phil_conversation_messages` marquaient la conversation comme lue sur un `GET`, si bien
+  qu'une page d'un autre site qui les chargeait dans le navigateur du participant effaçait ses messages non lus. Les
+  deux ne font plus que lire ; l'état de lecture change par le formulaire soumis ci-dessus. Une application qui
+  remplace `thread.html.twig` garde le formulaire `phil-conversation__read`, sinon rien n'est marqué comme lu.
+- Exige `symfony/http-foundation` et `symfony/http-kernel` en 8.2.2 : les versions de sécurité de Symfony du 2026-12-16
+  corrigent les avis sur les versions antérieures, qui ne sont plus acceptées. Les avis corrigés :
+  `symfony/http-foundation` `CVE-2026-149603` (élevé), `CVE-2026-149628` (élevé), `CVE-2026-151726` (élevé),
+  `CVE-2026-149601`, `CVE-2026-149602`, `CVE-2026-149622`, `CVE-2026-151222` et `CVE-2026-150267` ;
+  `symfony/http-kernel` `CVE-2026-149617` (élevé), `CVE-2026-149618`, `CVE-2026-149623`, `CVE-2026-149630`,
+  `CVE-2026-149636`, `CVE-2026-149646`, `CVE-2026-150097` et `CVE-2026-151743`.
 
 ## 0.1.4-alpha - 2026-12-11
 
