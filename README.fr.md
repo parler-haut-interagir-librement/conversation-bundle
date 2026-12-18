@@ -1,5 +1,7 @@
-<!-- phil-dev source-sha256=5bdd49a6959dd6228428a4577dfc8b577cf1dcdf6e457db71b7ed43d3c709027 -->
+<!-- phil-dev source-sha256=30dd96eda1d47e3f52442c030968bd3b61aa9895a58cb304cc990fb2c8b0cf94 -->
 # phil/conversation-bundle
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/parler-haut-interagir-librement/conversation-bundle/badge)](https://scorecard.dev/viewer/?uri=github.com/parler-haut-interagir-librement/conversation-bundle)
 
 **Messages privés pour Symfony : conversations entre deux membres ou en groupe, scellées au repos.**
 
@@ -64,7 +66,7 @@ requêtes et s'emploient sans risque dans un *worker* de longue durée.
 
 ```sh
 composer require phil/conversation-bundle
-php bin/console ux:install button badge textarea --kit=github.com/parler-haut-interagir-librement/ux-kit
+php bin/console ux:install button badge textarea --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
 ```
 
 ```yaml
@@ -90,7 +92,7 @@ $conversation = $conversations->startDirect(ParticipantId::fromString($me), Part
 
 ## Prérequis
 
-PHP 8.5 ou une version plus récente avec `ext-sodium`, Symfony 8.2 ou une version plus récente avec son composant
+PHP 8.5 ou une version plus récente avec `ext-sodium`, Symfony 8.2.2 ou une version plus récente avec son composant
 KeyManagement, et Doctrine DBAL 4.
 
 ## Contribuer

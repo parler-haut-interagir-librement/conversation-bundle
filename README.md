@@ -1,5 +1,7 @@
 # phil/conversation-bundle
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/parler-haut-interagir-librement/conversation-bundle/badge)](https://scorecard.dev/viewer/?uri=github.com/parler-haut-interagir-librement/conversation-bundle)
+
 **Private messages for Symfony: conversations between two members or in groups, sealed at rest.**
 
 phil/conversation-bundle gives an application private messages. A member writes to another, and the two share one
@@ -59,7 +61,7 @@ their data. The services keep no state between requests and are safe in a long-r
 
 ```sh
 composer require phil/conversation-bundle
-php bin/console ux:install button badge textarea --kit=github.com/parler-haut-interagir-librement/ux-kit
+php bin/console ux:install button badge textarea --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
 ```
 
 ```yaml
@@ -85,7 +87,7 @@ $conversation = $conversations->startDirect(ParticipantId::fromString($me), Part
 
 ## Requirements
 
-PHP 8.5 or later with `ext-sodium`, Symfony 8.2 or later with its KeyManagement component, and Doctrine DBAL 4.
+PHP 8.5 or later with `ext-sodium`, Symfony 8.2.2 or later with its KeyManagement component, and Doctrine DBAL 4.
 
 ## Contributing
 

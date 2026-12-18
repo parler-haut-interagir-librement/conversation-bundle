@@ -2,7 +2,7 @@
 
 ## Requirements
 
-PHP 8.5 or later with `ext-sodium` and `ext-mbstring`, Symfony 8.2 or later with its KeyManagement component, and
+PHP 8.5 or later with `ext-sodium` and `ext-mbstring`, Symfony 8.2.2 or later with its KeyManagement component, and
 Doctrine DBAL 4 with DoctrineBundle. For the pages: Twig, Symfony UX Twig Component, Routing, Symfony Security's CSRF
 protection, and the recipes `Button`, `Badge` and `Textarea` of the kit. Optional: the Doctrine ORM, for the tables
 added to the schema it generates; the console, for the rotation command; Symfony Security, for the current participant;
@@ -101,7 +101,7 @@ The pages draw their buttons, counts and text areas with the recipes `Button`, `
 installed by the Symfony UX Toolkit and used as they are:
 
 ```sh
-php bin/console ux:install button badge textarea --kit=github.com/parler-haut-interagir-librement/ux-kit
+php bin/console ux:install button badge textarea --kit=github.com/parler-haut-interagir-librement/ux-kit-bundle
 ```
 
 The bundle reads the components subdirectory of the Toolkit's configuration; `phil_conversation.kit_subdirectory`
