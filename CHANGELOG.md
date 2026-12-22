@@ -6,6 +6,25 @@ All notable changes to `phil/conversation-bundle` will be documented in this fil
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.2.2-alpha - 2026-12-22
+
+### Changed
+
+- The test kernel draws with the UX kit of its own checkout: it read the one of the main checkout first, so that the
+  tests run in a worktree proved another version of the kit.
+- The development requirements take `phil/ux-kit-bundle` 0.10, the minor version released with it, and no earlier one.
+- A test holds the inbox to its number of queries, so that no query is added for each row. The development
+  requirements take `phil/dev-tools`, whose `QueryBudget` counts them.
+
+### Security
+
+- [Real time](doc/integrations.md#real-time) asks for FrankenPHP 1.14.2 or later for its built-in hub: that release
+  embeds Mercure 1.1.9 and fixes thirteen flaws of FrankenPHP, one of them high, which no release of the bundle or of
+  its dependencies closes.
+- Refuses `twig/twig` before 3.32.1 when installed: the security release of Twig of 2026-12-21 fixes the advisories on
+  the earlier versions, which are no longer accepted. The advisories fixed: `CVE-2026-156287` (high), `CVE-2026-156288`,
+  `CVE-2026-156285` and `CVE-2026-156286`.
+
 ## 0.2.1-alpha - 2026-12-18
 
 ### Changed

@@ -39,9 +39,10 @@
         "ext-pdo": "*",
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/orm": "^3.8",
+        "phil/dev-tools": "^0.9@alpha",
         "phil/notifications-bundle": "^0.7@dev",
         "phil/privacy-bundle": "^0.6@dev",
-        "phil/ux-kit-bundle": "^0.9@dev",
+        "phil/ux-kit-bundle": "^0.10@dev",
         "phpunit/phpunit": "^13.4",
         "symfony/browser-kit": "^8.2.2",
         "symfony/clock": "^8.2",
@@ -61,11 +62,12 @@
         "symfony/twig-bridge": "^8.2",
         "symfony/twig-bundle": "^8.2",
         "symfony/ux-twig-component": "^3.9.1",
-        "twig/twig": "^3.31.1"
+        "twig/twig": "^3.32.1"
     },
     "conflict": {
         "symfony/routing": "<8.2.2",
-        "symfony/security-core": "<8.2.2"
+        "symfony/security-core": "<8.2.2",
+        "twig/twig": "<3.32.1"
     },
     "suggest": {
         "ext-intl": "For the labels that follow a count, ICU messages that the translator formats with it",
