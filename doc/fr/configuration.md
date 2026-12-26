@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=5b5e20cba66f34017782a5e660212c5053f384a1dfc0ba30e494a96093e7ffa1 -->
+<!-- phil-dev source-sha256=ec8fc443c20b661a4ea275d3c887efdb4920e7069ecf8c56168a8bed7d5f27d1 -->
 # Configuration
 
 ```yaml
@@ -22,6 +22,8 @@ phil_conversation:
     directory: ~
     # The ContactRelation service saying who are contacts; nobody when null.
     contacts: ~
+    # The Phil\UserBlocks\UserBlocks service whose blocks, ignores and mutes are followed.
+    user_blocks: Phil\UserBlocks\UserBlocks
 
     # The Twig template the pages extend, with the blocks "title" and "main".
     layout: '@PhilConversation/layout.html.twig'
@@ -64,6 +66,20 @@ courriel nomme son propre `CurrentParticipant`, qui donne leur identifiant stabl
 `directory` nomme les membres sur les pages : leur nom d'affichage plutôt que leur identifiant. `contacts` indique
 quels membres sont des contacts, pour ceux qui ne laissent que leurs contacts leur écrire ; sans lui, un tel membre ne
 reçoit aucune nouvelle conversation.
+
+## `user_blocks`
+
+Le service de phil/user-blocks dont les messages et les notifications suivent les mesures ; voyez
+[qui peut écrire à qui](conversations.md#qui-peut-écrire-à-qui). phil/user-blocks-bundle enregistre celui par défaut,
+`Phil\UserBlocks\UserBlocks` ; une application qui construit le sien le nomme ici. La page d'une conversation propose de
+bloquer chacun des autres, et les réglages de réception montrent les personnes bloquées : les deux écrivent dans
+phil/user-blocks, si bien qu'un blocage pris là vaut partout où l'application le consulte. L'identifiant d'un
+participant est celui du membre, de 191 octets au plus.
+
+Les blocages ne se désactivent pas : null et un nom vide sont refusés, et le conteneur s'arrête quand le service n'est
+pas défini. Une application qui garde ses blocages ailleurs fait de
+[`ParticipantInteractions`](extension-points.md#participantinteractions-et-blocklist) un alias de son propre service, et
+n'a besoin d'aucun service ici ; les pages proposent alors de bloquer quand elle fait aussi un alias de `BlockList`.
 
 ## `layout`
 

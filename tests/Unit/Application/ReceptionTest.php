@@ -24,10 +24,11 @@ final class ReceptionTest extends TestCase
 {
     public function testEveryoneMayWriteByDefault(): void
     {
-        $reception = new Reception(new DbalReceptionRepository(Store::sqlite()));
+        $reception = new Store()->reception;
 
         self::assertTrue($reception->mayStart(Store::id('ada'), Store::id('bob')));
-        self::assertFalse($reception->blockedEitherWay(Store::id('ada'), Store::id('bob')));
+        self::assertTrue($reception->mayWrite(Store::id('ada'), Store::id('bob')));
+        self::assertEquals([Store::id('bob'), Store::id('cy')], $reception->toNotify(Store::id('ada'), [Store::id('bob'), Store::id('cy')], 'Hi'));
         self::assertSame(WhoCanWrite::Everyone, $reception->settings(Store::id('bob'))->whoCanWrite());
     }
 
@@ -52,7 +53,7 @@ final class ReceptionTest extends TestCase
 
     public function testContactsAreNobodyWithoutARelation(): void
     {
-        $reception = new Reception(new DbalReceptionRepository(Store::sqlite()));
+        $reception = new Store()->reception;
         $reception->allow(Store::id('bob'), WhoCanWrite::Contacts);
 
         self::assertFalse($reception->mayStart(Store::id('ada'), Store::id('bob')));
@@ -61,18 +62,24 @@ final class ReceptionTest extends TestCase
 
     public function testABlockStopsBothWays(): void
     {
-        $reception = new Store()->reception;
-        $reception->block(Store::id('bob'), Store::id('ada'));
+        $store = new Store();
+        $reception = $store->reception;
+        $store->blocks->block('bob', 'ada');
 
         self::assertFalse($reception->mayStart(Store::id('ada'), Store::id('bob')));
         self::assertFalse($reception->mayStart(Store::id('bob'), Store::id('ada')));
-        self::assertTrue($reception->blockedEitherWay(Store::id('ada'), Store::id('bob')));
-        self::assertTrue($reception->blockedEitherWay(Store::id('bob'), Store::id('ada')));
+        self::assertFalse($reception->mayWrite(Store::id('ada'), Store::id('bob')));
+        self::assertFalse($reception->mayWrite(Store::id('bob'), Store::id('ada')));
         self::assertTrue($reception->mayStart(Store::id('cy'), Store::id('bob')));
+    }
 
-        $reception->unblock(Store::id('bob'), Store::id('ada'));
-        self::assertTrue($reception->mayStart(Store::id('ada'), Store::id('bob')));
-        self::assertFalse($reception->blockedEitherWay(Store::id('ada'), Store::id('bob')));
+    public function testAnIgnoreStopsTheMessagesOfTheIgnoredMemberAlone(): void
+    {
+        $store = new Store();
+        $store->blocks->ignore('bob', 'ada');
+
+        self::assertFalse($store->reception->mayStart(Store::id('ada'), Store::id('bob')));
+        self::assertTrue($store->reception->mayStart(Store::id('bob'), Store::id('ada')));
     }
 
     public function testTheSettingsAreKeptAndForgotten(): void
@@ -80,17 +87,11 @@ final class ReceptionTest extends TestCase
         $store = new Store();
         $store->reception->allow(Store::id('cy'), WhoCanWrite::Nobody);
         $store->reception->allow(Store::id('bob'), WhoCanWrite::Nobody);
-        $store->reception->block(Store::id('bob'), Store::id('ada'));
-        $store->reception->block(Store::id('bob'), Store::id('cy'));
-        $store->reception->block(Store::id('cy'), Store::id('bob'));
 
-        $settings = $store->receptions->of(Store::id('bob'));
-        self::assertSame(WhoCanWrite::Nobody, $settings->whoCanWrite());
-        self::assertSame(['ada', 'cy'], array_map(strval(...), $settings->blocked()));
+        self::assertSame(WhoCanWrite::Nobody, $store->receptions->of(Store::id('bob'))->whoCanWrite());
 
-        self::assertSame(4, $store->receptions->forget(Store::id('bob')), 'the setting, the two blocks of bob, and bob among the blocks of cy');
+        self::assertSame(1, $store->receptions->forget(Store::id('bob')));
         self::assertSame(WhoCanWrite::Everyone, $store->receptions->of(Store::id('bob'))->whoCanWrite());
-        self::assertSame([], $store->receptions->of(Store::id('cy'))->blocked());
         self::assertSame(WhoCanWrite::Nobody, $store->receptions->of(Store::id('cy'))->whoCanWrite(), 'the setting of another stays');
         self::assertSame(0, $store->receptions->forget(Store::id('bob')));
     }

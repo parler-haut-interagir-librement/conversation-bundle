@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Phil\ConversationBundle\Tests\Unit;
 
+use Phil\ConversationBundle\Application\Contract\BlockList;
 use Phil\ConversationBundle\Application\Contract\ContactRelation;
 use Phil\ConversationBundle\Application\Contract\ConversationReader;
 use Phil\ConversationBundle\Application\Contract\CurrentParticipant;
 use Phil\ConversationBundle\Application\Contract\MessageSealer;
 use Phil\ConversationBundle\Application\Contract\ParticipantDirectory;
+use Phil\ConversationBundle\Application\Contract\ParticipantInteractions;
+use Phil\ConversationBundle\Application\Contract\WritingGuard;
 use Phil\ConversationBundle\Application\ConversationLimits;
 use Phil\ConversationBundle\Application\Conversations;
 use Phil\ConversationBundle\Application\IdentifierDirectory;
@@ -32,13 +35,16 @@ use Phil\ConversationBundle\Infrastructure\Privacy\ConversationPrivacy;
 use Phil\ConversationBundle\Infrastructure\Security\SecurityCurrentParticipant;
 use Phil\ConversationBundle\Infrastructure\Twig\ConversationExtension;
 use Phil\ConversationBundle\Infrastructure\Twig\KitComponents;
+use Phil\ConversationBundle\Infrastructure\UserBlocks\UserBlocksInteractions;
 use Phil\ConversationBundle\PhilConversationBundle;
 use Phil\NotificationsBundle\Application\Notifications;
 use Phil\NotificationsBundle\PhilNotificationsBundle;
+use Phil\UserBlocks\UserBlocks;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Reference;
@@ -71,7 +77,7 @@ final class ConversationServicesTest extends TestCase
         self::assertTrue($container->getAlias(ReceptionRepository::class)->isPublic());
 
         $reception = $container->getDefinition(Reception::class);
-        self::assertEquals([new Reference(ReceptionRepository::class), new Reference(ContactRelation::class)], $reception->getArguments());
+        self::assertEquals([new Reference(ReceptionRepository::class), new Reference(ParticipantInteractions::class), new Reference(ContactRelation::class)], $reception->getArguments());
         self::assertTrue($reception->isPublic());
 
         $conversations = $container->getDefinition(Conversations::class);
@@ -81,8 +87,10 @@ final class ConversationServicesTest extends TestCase
             new Reference('clock'),
             new Reference('event_dispatcher', ContainerInterface::NULL_ON_INVALID_REFERENCE),
             new Reference(ConversationLimits::class),
+            new TaggedIteratorArgument('phil_conversation.writing_guard'),
         ], $conversations->getArguments());
         self::assertTrue($conversations->isPublic());
+        self::assertSame(['phil_conversation.writing_guard' => [[]]], $container->getAutoconfiguredInstanceof()[WritingGuard::class]->getTags());
         self::assertSame(Conversations::class, (string) $container->getAlias(ConversationReader::class));
         self::assertTrue($container->getAlias(ConversationReader::class)->isPublic());
 
@@ -120,6 +128,34 @@ final class ConversationServicesTest extends TestCase
         self::assertTrue($own->getAlias(CurrentParticipant::class)->isPublic());
     }
 
+    public function testTheBlocksAreThoseOfTheBundleOfUserBlocksOrOfTheServiceNamed(): void
+    {
+        foreach ([UserBlocks::class => [], 'app.user_blocks' => ['user_blocks' => 'app.user_blocks']] as $service => $config) {
+            $container = $this->load([self::CONFIG + $config]);
+            self::assertSame(UserBlocksInteractions::class, (string) $container->getAlias(ParticipantInteractions::class));
+            self::assertSame(UserBlocksInteractions::class, (string) $container->getAlias(BlockList::class));
+            self::assertEquals([new Reference($service)], $container->getDefinition(UserBlocksInteractions::class)->getArguments());
+        }
+    }
+
+    #[DataProvider('noService')]
+    public function testTheBlocksCannotBeTurnedOff(?string $userBlocks): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessageIsOrContains('The path "phil_conversation.user_blocks" cannot contain an empty value');
+
+        $this->load([self::CONFIG + ['user_blocks' => $userBlocks]]);
+    }
+
+    /**
+     * @return iterable<string, array{?string}>
+     */
+    public static function noService(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty' => [''];
+    }
+
     public function testThePagesAreWired(): void
     {
         $container = $this->load([self::CONFIG]);
@@ -141,6 +177,7 @@ final class ConversationServicesTest extends TestCase
             new Reference('router'),
             '@PhilConversation/layout.html.twig',
             null,
+            new Reference(BlockList::class, ContainerInterface::NULL_ON_INVALID_REFERENCE),
         ], $controller->getArguments());
         self::assertTrue($controller->isPublic());
         self::assertSame([[]], $controller->getTag('controller.service_arguments'));

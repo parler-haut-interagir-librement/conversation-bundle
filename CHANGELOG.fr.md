@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d6168a3af5f8c90c192b92e1d999dd08968110c18bd1b8d5b94b45e767686082 -->
+<!-- phil-dev source-sha256=846994b36a0a0b33680eed6a2ad81e73834ed379e7989c9fa7a6b619711097b1 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,137 @@
 Tous les changements notables de `phil/conversation-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.0-alpha - 2026-12-26
+
+### Ajouté
+
+- `phil_conversation.user_blocks` nomme le service de `phil/user-blocks` dont le bundle suit les mesures : un blocage
+  refuse les messages entre deux membres dans les deux sens, une mise en ignoré ceux du membre ignoré, et une sourdine
+  ou un filtre de mots-clés fait taire la notification. La page d'une conversation et les réglages de réception y
+  bloquent et y débloquent. Voyez [qui peut écrire à qui](doc/fr/conversations.md#qui-peut-écrire-à-qui).
+- Les ports `ParticipantInteractions` et `BlockList`, pour une application qui garde ses blocages ailleurs.
+- `WritingGuard`, consultée avant chaque message conservé dans une conversation qui existe : un paquet bâti sur le
+  bundle ferme par elle ses conversations, y compris sur les pages du bundle. `Conversations` prend les gardes en
+  sixième argument. Voyez [Fermer une conversation](doc/fr/building-on.md#fermer-une-conversation).
+- `startOpen()` accepte l'identifiant de la conversation en quatrième argument.
+
+### Modifié
+
+- **Rupture.** Les blocages entre membres sont obligatoires : `phil/user-blocks` est une dépendance, et `user_blocks`
+  nomme par défaut `Phil\UserBlocks\UserBlocks`, le service de `phil/user-blocks-bundle`. Le conteneur s'arrête sans lui,
+  sauf si l'application fait de `ParticipantInteractions` un alias de son propre service. `Reception` prend les
+  interactions en deuxième argument. Voyez
+  [Mettre à niveau depuis la 0.2](doc/fr/installation.md#mettre-à-niveau-depuis-la-02).
+- Les dépendances de développement prennent `phil/ux-kit-bundle` 0.11, la version mineure publiée avec elle, et aucune
+  plus ancienne.
+- **Rupture.** L'exportation des données d'un membre n'a plus la clé `reception.blocked` : les blocages se lisent et
+  s'effacent dans phil/user-blocks. Voyez [Vie privée](doc/fr/integrations.md#vie-privée).
+- **Migration.** Sur MySQL et MariaDB, `participant` de `phil_conversation_participant` et de
+  `phil_conversation_reception`, et `author` de `phil_conversation_message`, prennent le jeu de caractères `utf8mb4` et
+  la collation `utf8mb4_bin`. `ConversationTables::configure()` accepte la plateforme en second argument ; une
+  application qui l'appelle la donne. Voyez
+  [Mettre à niveau depuis la 0.2](doc/fr/installation.md#mettre-à-niveau-depuis-la-02).
+- Les dépendances de développement prennent `phil/notifications-bundle` 0.8, la version mineure qui sort avec lui, et
+  aucune plus ancienne.
+- **Rupture.** `ConversationRepository` a une méthode par action : `start()`, `append()`, `join()`, `rejoin()`,
+  `read()`, `mute()` et `leave()` remplacent `save()`, `saveParticipation()` et `add()`. `ConversationStarted` est émis
+  une fois le premier message conservé, juste avant son `MessageSent`. Voyez
+  [les dépôts](doc/fr/extension-points.md#conversationrepository-et-receptionrepository).
+- Les dépendances de développement acceptent `phil/privacy-bundle` 0.7, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.6.
+
+### Corrigé
+
+- Un sujet ou un corps avec des octets qui ne sont pas de l'UTF-8 était gardé tel quel, et faisait échouer l'exportation
+  des données du membre et la suppression de son compte. Les octets sont remplacés à l'écriture, et dans l'exportation
+  des textes déjà gardés.
+- Deux écritures simultanées se défaisaient l'une l'autre : une page qui marquait une conversation comme lue, ou la
+  mettait en sourdine, y ramenait un participant en train de la quitter. Chaque écriture ne change que sa part de la
+  participation.
+- La notification d'un nouveau message montrait les clés `phil_conversation.message.title` et `.body` tant que
+  l'application ne les traduisait pas. Le bundle les donne en anglais et en français.
+- Une conversation ouverte charge les derniers messages chaque fois que sa connexion au hub Mercure s'ouvre : ceux qui
+  avaient été envoyés pendant une coupure manquaient jusqu'au suivant quand le hub ne les avait plus à rejouer. Un hub
+  qui répondait par une erreur laissait la page sans temps réel ; la connexion est rouverte. Voyez
+  [Temps réel](doc/fr/integrations.md#temps-réel).
+
+### Retiré
+
+- **Rupture.** Le bundle ne garde plus de liste de blocages : `Reception::block()`, `Reception::unblock()`,
+  `Reception::blockedEitherWay()`, `ReceptionSettings::blocked()`, `hasBlocked()`, `block()`, `unblock()` et
+  `MAX_BLOCKS`, le troisième argument de `ReceptionSettings`, `ConversationTables::BLOCK` et la table
+  `phil_conversation_block` ont disparu. **La migration qu'écrit `doctrine:migrations:diff` supprime cette table : les
+  blocages sont perdus, et seule une sauvegarde les ramène.** Avant de l'exécuter, sauvegardez la base et placez ces deux
+  requêtes dans son `up()`, après `CREATE TABLE phil_user_blocks_restriction` et juste avant
+  `DROP TABLE phil_conversation_block`.
+  [Copier les blocages](doc/fr/installation.md#copier-les-blocages-avant-que-leur-table-disparaisse) explique chaque étape.
+
+  ```sql
+  -- MySQL and MariaDB
+  UPDATE phil_user_blocks_restriction SET level = 'block', ends_at = NULL
+  WHERE EXISTS (
+      SELECT 1 FROM phil_conversation_block b
+      WHERE b.participant = phil_user_blocks_restriction.owner
+          AND CONCAT('member:', b.blocked) = phil_user_blocks_restriction.target
+  );
+  INSERT INTO phil_user_blocks_restriction (owner, target, level, since, ends_at)
+  SELECT b.participant, CONCAT('member:', b.blocked), 'block', UTC_TIMESTAMP(), NULL
+  FROM phil_conversation_block b
+  WHERE NOT EXISTS (
+      SELECT 1 FROM phil_user_blocks_restriction r
+      WHERE r.owner = b.participant AND r.target = CONCAT('member:', b.blocked)
+  );
+  ```
+
+  ```sql
+  -- PostgreSQL
+  UPDATE phil_user_blocks_restriction SET level = 'block', ends_at = NULL
+  WHERE EXISTS (
+      SELECT 1 FROM phil_conversation_block b
+      WHERE b.participant = phil_user_blocks_restriction.owner
+          AND 'member:' || b.blocked = phil_user_blocks_restriction.target
+  );
+  INSERT INTO phil_user_blocks_restriction (owner, target, level, since, ends_at)
+  SELECT b.participant, 'member:' || b.blocked, 'block', CURRENT_TIMESTAMP AT TIME ZONE 'UTC', NULL
+  FROM phil_conversation_block b
+  WHERE NOT EXISTS (
+      SELECT 1 FROM phil_user_blocks_restriction r
+      WHERE r.owner = b.participant AND r.target = 'member:' || b.blocked
+  );
+  ```
+
+  ```sql
+  -- SQLite
+  UPDATE phil_user_blocks_restriction SET level = 'block', ends_at = NULL
+  WHERE EXISTS (
+      SELECT 1 FROM phil_conversation_block b
+      WHERE b.participant = phil_user_blocks_restriction.owner
+          AND 'member:' || b.blocked = phil_user_blocks_restriction.target
+  );
+  INSERT INTO phil_user_blocks_restriction (owner, target, level, since, ends_at)
+  SELECT b.participant, 'member:' || b.blocked, 'block', CURRENT_TIMESTAMP, NULL
+  FROM phil_conversation_block b
+  WHERE NOT EXISTS (
+      SELECT 1 FROM phil_user_blocks_restriction r
+      WHERE r.owner = b.participant AND r.target = 'member:' || b.blocked
+  );
+  ```
+
+### Sécurité
+
+- L'effacement d'un membre laissait le sujet des conversations qu'il avait ouvertes, lisible par les autres. Il est vidé
+  avec ses messages ; un groupe perd son sujet avec la personne qui l'a ouvert. Pour les personnes déjà effacées,
+  ajoutez [cette requête](doc/fr/installation.md#les-sujets-des-personnes-déjà-effacées) à la migration.
+- Un message, une lecture ou une sourdine au moment de l'effacement de son auteur réécrivait le participant effacé.
+  L'effacement attend le message et le vide, ou le message est refusé.
+- Refuse `phil/notifications-bundle` avant la 0.8.0-alpha, sa dernière version de sécurité, quand il est installé ; les
+  versions antérieures ne sont plus acceptées.
+- Sur MySQL et MariaDB, deux participants dont les identifiants ne diffèrent que par la casse ou les accents n'en
+  faisaient qu'un dans les tables. Un membre bloqué écrivait à `MEMBER-42` et `member-42` le lisait dans sa boîte,
+  quelqu'un ouvrait les conversations d'un voisin dont l'identifiant ressemblait au sien, et effacer `Ab3X` effaçait
+  les messages de `aB3x`. Les colonnes se comparent octet par octet, et une ligne lue pour un participant n'est gardée
+  que si elle le nomme exactement.
 
 ## 0.2.2-alpha - 2026-12-22
 

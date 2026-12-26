@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=7e93bf373dd47e637e7ca6f72767fc5e560774c3ee8c7bd365dc1fb02c0cb012 -->
+<!-- phil-dev source-sha256=cb1f5b5bc99da075c10923ab511e4ea2fb654d3b5891a1a747283f878a54113a -->
 # Notifications, temps réel et vie privée
 
 ## Notifications
@@ -6,13 +6,14 @@
 Avec phil/notifications-bundle enregistré, le bundle déclare le type de notification `phil_conversation.message`, ou
 celui que nomme `notifications.type`, avec les canaux `site` et `email`, les notifications non lues d'une même
 conversation étant regroupées en une seule. Chaque message conservé est notifié à ses destinataires qui n'ont pas mis la
-conversation en sourdine ni bloqué l'auteur, l'auteur étant l'acteur.
+conversation en sourdine, moins ceux qu'une mesure de phil/user-blocks en écarte, l'auteur étant l'acteur.
 
 La notification porte les identifiants de la conversation et du message, jamais le corps. Quand elle est montrée,
 `ConversationSubjects` nomme la conversation — son sujet, ou les noms de ses participants actifs — et renvoie à sa page
-quand les routes du bundle sont importées ; une conversation effacée depuis n'a pas de libellé. Les titres et les corps
-du type sont les traductions de l'application, `phil_conversation.message.title` et `phil_conversation.message.body`,
-comme pour tout type du bundle de notifications.
+quand les routes du bundle sont importées ; une conversation effacée depuis n'a pas de libellé. Le bundle donne
+le titre et le corps de `phil_conversation.message` en anglais et en français, dans le domaine `phil_notifications` ; un
+type renommé par `notifications.type` demande les siens, `<type>.title` et `<type>.body`, dans les traductions de
+l'application.
 
 ## Temps réel
 
@@ -30,6 +31,16 @@ Stimulus `phil--conversation-bundle--thread` charge alors les derniers messages 
 nouveau que le lecteur participe à la conversation, quand une mise à jour de cette conversation arrive, puis soumet le
 formulaire qui la marque comme lue jusqu'à ce message, avec son jeton CSRF. Une mise à jour d'une autre conversation est
 ignorée, et un chargement qui échoue laisse les messages tels qu'ils étaient.
+
+Quand la connexion au hub revient après une coupure, le navigateur demande les mises à jour qui suivent la dernière
+qu'il a reçue, son `Last-Event-ID` ; le hub les rejoue depuis son historique, sauf si cet historique ne contient plus
+cette mise à jour ou si le hub n'en garde aucun, et rien dans la page ne le dit. Le contrôleur charge donc les derniers
+messages chaque fois que la connexion s'ouvre, la première fois comprise, et les montre quand l'un d'eux est plus récent
+que la page : un message envoyé pendant la coupure est montré quoi que le hub ait gardé. Une page de messages plus
+anciens reste sur ce qu'elle montre. Un hub qui répond par une erreur, comme pendant son redémarrage, fait renoncer le
+navigateur ; le contrôleur rouvre alors la connexion après 5 secondes, un délai doublé à chaque échec jusqu'à une
+minute. Une application qui remplace `_messages.html.twig` garde `id="message-{{ message.sequence }}"` sur chaque
+message, par quoi le contrôleur reconnaît le plus récent.
 
 L'application autorise chaque participant à s'abonner à son seul sujet. Un hub injoignable — ou le hub intégré de
 FrankenPHP hors d'une requête qu'il sert, dans une commande ou un consommateur Messenger — est journalisé comme un
@@ -54,11 +65,12 @@ L'exportation, dans le module `conversations`, donne :
 |---|---|
 | `conversations` | Chaque conversation à laquelle la personne a participé : son identifiant, son genre et son sujet, son arrivée et son départ, si elle l'a mise en sourdine |
 | `messages` | Chaque message qu'elle a écrit, ouvert : sa conversation, son identifiant, son instant et son corps |
-| `reception` | Qui elle laisse lui écrire, et qui elle a bloqué |
+| `reception` | Qui elle laisse lui écrire |
 
 L'effacement vide le corps et l'auteur de chacun de ses messages — les autres gardent la conversation, le message étant
-montré comme effacé —, supprime ses participations, ses réglages et ses blocages, son identifiant dans les blocages des
-autres, et l'empreinte de la paire de chacune de ses conversations directes, et supprime les conversations restées sans
-personne avec leurs messages. Son rapport dit `Redacted` pour `phil_conversation`, dont les conversations directes
-perdent cette empreinte, et pour `phil_conversation_message`, et `Deleted` pour les participants, les réglages de
-réception et les blocages.
+montré comme effacé — et le sujet de chaque conversation qu'elle a ouverte, supprime ses participations, ses réglages et
+l'empreinte de la paire de chacune de ses conversations directes, et supprime les conversations restées sans personne
+avec leurs messages. Un groupe perd donc son sujet avec la personne qui l'a ouvert. Son rapport dit `Redacted` pour
+`phil_conversation`, qui perd cette empreinte et ce sujet, et pour
+`phil_conversation_message`, et `Deleted` pour les participants et les réglages de réception. Les blocages se lisent et
+s'effacent dans phil/user-blocks, par `UserBlocks::restrictionsOf()` et `forgetMember()`.

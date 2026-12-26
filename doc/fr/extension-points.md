@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=4bcd60f218d9ddb2d5fcaef4659a83c62d5aed8a42e002ed24c26b9ccf5c161b -->
+<!-- phil-dev source-sha256=dadfa416e8729528c1a801b37236e1657343df6068b9a257d4696937f8431253 -->
 # Points d'extension
 
 Le bundle est dans ses versions `0.x` : les ports, les événements et les services ci-dessous peuvent changer dans une
@@ -54,6 +54,38 @@ interface ContactRelation
 }
 ```
 
+## `ParticipantInteractions` et `BlockList`
+
+Qui peut écrire à qui, et qui est averti, selon les mesures que les membres prennent les uns envers les autres ; et les
+personnes qu'un participant bloque, que les pages montrent et changent. `UserBlocksInteractions` lit les deux dans
+phil/user-blocks, au service que nomme [`user_blocks`](configuration.md#user_blocks). Une application qui garde ses
+blocages ailleurs fait des deux un alias de son propre service ; avec `ParticipantInteractions` seul, et sans service de
+phil/user-blocks, les pages ne proposent aucun blocage.
+
+```php
+interface ParticipantInteractions
+{
+    public function mayWrite(ParticipantId $author, ParticipantId $recipient): bool;
+
+    /**
+     * @param list<ParticipantId> $recipients
+     *
+     * @return list<ParticipantId>
+     */
+    public function toNotify(ParticipantId $author, array $recipients, string $body): array;
+}
+
+interface BlockList
+{
+    public function block(ParticipantId $participant, ParticipantId $other): void;
+
+    public function unblock(ParticipantId $participant, ParticipantId $other): void;
+
+    /** @return list<ParticipantId> */
+    public function blockedBy(ParticipantId $participant): array;
+}
+```
+
 ## `MessageSealer`
 
 Scelle et ouvre les sujets et les corps, liés à leur contexte, et nomme la clé maîtresse courante.
@@ -73,6 +105,19 @@ interface MessageSealer
 }
 ```
 
+## `WritingGuard`
+
+Consultée avant chaque message conservé dans une conversation qui existe, par l'étiquette
+`phil_conversation.writing_guard` ; voyez [Fermer une conversation](building-on.md#fermer-une-conversation).
+
+```php
+interface WritingGuard
+{
+    /** @throws WritingRefused */
+    public function check(ConversationId $id, ParticipantId $author): void;
+}
+```
+
 ## `ConversationReader`
 
 Les conversations lues sans la vérification du participant, pour les paquets bâtis sur le bundle ; voyez
@@ -82,9 +127,13 @@ Les conversations lues sans la vérification du participant, pour les paquets b�
 
 Les dépôts, dans `Phil\ConversationBundle\Domain\Repository`, avec leurs implémentations DBAL. Un autre dépôt
 implémente les deux interfaces et en reçoit l'alias ; il scelle les textes au repos, garde les instants en UTC et donne
-à chaque message une séquence qui ordonne les conversations. Quand `saveParticipation()` achève une nouvelle
-conversation directe dont les deux participants en partagent déjà une, il supprime la nouvelle conversation et lève
-`DirectConversationExists`.
+à chaque message une séquence qui ordonne les conversations.
+
+Chaque méthode de `ConversationRepository` écrit une action : `start()` une conversation, ses participants et son
+premier message ensemble, `append()` un message suivant, `join()`, `rejoin()`, `read()`, `mute()` et `leave()` une part
+d'une participation. `start()` ne garde rien et lève `DirectConversationExists` quand les deux participants d'une
+conversation directe en partagent déjà une. `append()` vérifie que l'auteur est encore actif dans la transaction qui
+garde le message, et lève sinon `NotAParticipant` ; `join()` seul ajoute un participant.
 
 ## Événements
 
@@ -102,3 +151,6 @@ et la mise en page que nomme `phil_conversation.layout`. Leurs libellés sont da
 Les libellés qui suivent un nombre — `inbox.unread`, `inbox.new` — sont dans le catalogue
 `phil_conversation+intl-icu`, en ICU MessageFormat : une application les redéfinit dans son propre
 `translations/phil_conversation+intl-icu.<locale>.*`, où `{count}` choisit la forme du pluriel et `#` l'écrit.
+
+Le titre et le corps de la notification sont dans le domaine `phil_notifications` de phil/notifications-bundle, le corps
+dans son catalogue ICU `phil_notifications+intl-icu` ; une application les redéfinit sous les mêmes noms.

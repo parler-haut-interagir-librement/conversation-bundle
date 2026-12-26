@@ -6,11 +6,14 @@ namespace Phil\ConversationBundle\Infrastructure\DependencyInjection;
 
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use LogicException;
+use Phil\ConversationBundle\Application\Contract\BlockList;
 use Phil\ConversationBundle\Application\Contract\ContactRelation;
 use Phil\ConversationBundle\Application\Contract\ConversationReader;
 use Phil\ConversationBundle\Application\Contract\CurrentParticipant;
 use Phil\ConversationBundle\Application\Contract\MessageSealer;
 use Phil\ConversationBundle\Application\Contract\ParticipantDirectory;
+use Phil\ConversationBundle\Application\Contract\ParticipantInteractions;
+use Phil\ConversationBundle\Application\Contract\WritingGuard;
 use Phil\ConversationBundle\Application\ConversationLimits;
 use Phil\ConversationBundle\Application\Conversations;
 use Phil\ConversationBundle\Application\Event\MessageSent;
@@ -34,9 +37,11 @@ use Phil\ConversationBundle\Infrastructure\Privacy\ConversationPrivacy;
 use Phil\ConversationBundle\Infrastructure\Security\SecurityCurrentParticipant;
 use Phil\ConversationBundle\Infrastructure\Twig\ConversationExtension;
 use Phil\ConversationBundle\Infrastructure\Twig\KitComponents;
+use Phil\ConversationBundle\Infrastructure\UserBlocks\UserBlocksInteractions;
 use Phil\NotificationsBundle\Application\Notifications;
 use Phil\PrivacyBundle\Application\Contract\PersonalDataEraser;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\DependencyInjection\Argument\TaggedIteratorArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Reference;
@@ -48,16 +53,18 @@ use Twig\Environment;
 
 /**
  * The bundle's services: the sealer of Symfony's KeyManagement component, the DBAL stores and their rotation, the
- * entry points, the pages and their Twig functions; the privacy part when phil/privacy-bundle is installed, the
+ * entry points, the blocks the configuration names, the pages and their Twig functions; the privacy part when phil/privacy-bundle is installed, the
  * notifications when phil/notifications-bundle is, and the Mercure updates when they are enabled.
  *
- * @phpstan-type Config array{connection: string, encryption: array{key: string, kms: ?string}, current_participant: ?string, directory: ?string, contacts: ?string, layout: string, kit_subdirectory: ?string, limits: array{body_length: positive-int, subject_length: positive-int, group_size: int<2, max>, page_size: positive-int}, notifications: array{enabled: bool, type: string}, realtime: array{enabled: bool, hub: string, topic_prefix: string}}
+ * @phpstan-type Config array{connection: string, encryption: array{key: string, kms: ?string}, current_participant: ?string, directory: ?string, contacts: ?string, user_blocks: string, layout: string, kit_subdirectory: ?string, limits: array{body_length: positive-int, subject_length: positive-int, group_size: int<2, max>, page_size: positive-int}, notifications: array{enabled: bool, type: string}, realtime: array{enabled: bool, hub: string, topic_prefix: string}}
  */
 final class ConversationServices
 {
     public const string EXPORTER_TAG = 'phil_privacy.exporter';
 
     public const string ERASER_TAG = 'phil_privacy.eraser';
+
+    public const string WRITING_GUARD_TAG = 'phil_conversation.writing_guard';
 
     /**
      * @param Config        $config
@@ -80,10 +87,11 @@ final class ConversationServices
         self::ports($container, $config);
 
         $container->register(Reception::class, Reception::class)
-            ->setArguments([new Reference(ReceptionRepository::class), new Reference(ContactRelation::class)])
+            ->setArguments([new Reference(ReceptionRepository::class), new Reference(ParticipantInteractions::class), new Reference(ContactRelation::class)])
             ->setPublic(true);
         $container->register(ConversationLimits::class, ConversationLimits::class)
             ->setArguments([$config['limits']['body_length'], $config['limits']['subject_length'], $config['limits']['group_size'], $config['limits']['page_size']]);
+        $container->registerForAutoconfiguration(WritingGuard::class)->addTag(self::WRITING_GUARD_TAG);
         $container->register(Conversations::class, Conversations::class)
             ->setArguments([
                 new Reference(ConversationRepository::class),
@@ -91,6 +99,7 @@ final class ConversationServices
                 new Reference('clock'),
                 new Reference('event_dispatcher', ContainerInterface::NULL_ON_INVALID_REFERENCE),
                 new Reference(ConversationLimits::class),
+                new TaggedIteratorArgument(self::WRITING_GUARD_TAG),
             ])
             ->setPublic(true);
         $container->setAlias(ConversationReader::class, Conversations::class)->setPublic(true);
@@ -144,6 +153,10 @@ final class ConversationServices
         }
 
         $container->setAlias(ContactRelation::class, $config['contacts'] ?? NoContacts::class);
+
+        $container->register(UserBlocksInteractions::class, UserBlocksInteractions::class)->setArguments([new Reference($config['user_blocks'])]);
+        $container->setAlias(ParticipantInteractions::class, UserBlocksInteractions::class);
+        $container->setAlias(BlockList::class, UserBlocksInteractions::class);
     }
 
     /**
@@ -214,6 +227,7 @@ final class ConversationServices
                 new Reference('router'),
                 $config['layout'],
                 $config['realtime']['enabled'] ? $config['realtime']['topic_prefix'] : null,
+                new Reference(BlockList::class, ContainerInterface::NULL_ON_INVALID_REFERENCE),
             ])
             ->addTag('controller.service_arguments')
             ->setPublic(true);

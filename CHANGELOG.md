@@ -6,6 +6,129 @@ All notable changes to `phil/conversation-bundle` will be documented in this fil
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.3.0-alpha - 2026-12-26
+
+### Added
+
+- `phil_conversation.user_blocks` names the service of `phil/user-blocks` whose measures the bundle follows: a block
+  refuses the messages between two members both ways, an ignore those of the ignored member, and a mute or a keyword
+  filter silences the notification. The page of a conversation and the reception settings block and unblock there. See
+  [who may write to whom](doc/conversations.md#who-may-write-to-whom).
+- The ports `ParticipantInteractions` and `BlockList`, for an application that keeps its blocks elsewhere.
+- `WritingGuard`, asked before each message kept in a conversation that exists: a package built on the bundle closes its
+  conversations by it, on the bundle's pages too. `Conversations` takes the guards as its sixth argument. See
+  [Closing a conversation](doc/building-on.md#closing-a-conversation).
+- `startOpen()` takes the identifier of the conversation as an optional fourth argument.
+
+### Changed
+
+- **Break.** The blocks between members are required: `phil/user-blocks` is a requirement, and `user_blocks` names
+  `Phil\UserBlocks\UserBlocks` by default, the service of `phil/user-blocks-bundle`. The container stops without it,
+  unless the application aliases `ParticipantInteractions` to its own service. `Reception` takes the interactions as its
+  second argument. See [Upgrading from 0.2](doc/installation.md#upgrading-from-02).
+- The development requirements take `phil/ux-kit-bundle` 0.11, the minor version released with it, and no earlier one.
+- **Break.** The export of a member's data no longer has the key `reception.blocked`: the blocks are read and erased in
+  phil/user-blocks. See [Privacy](doc/integrations.md#privacy).
+- **Migration.** On MySQL and MariaDB, `participant` of `phil_conversation_participant` and
+  `phil_conversation_reception`, and `author` of `phil_conversation_message`, take the `utf8mb4` character set and the
+  `utf8mb4_bin` collation. `ConversationTables::configure()` takes the platform as an optional second argument; an
+  application that calls it gives it. See [Upgrading from 0.2](doc/installation.md#upgrading-from-02).
+- The development requirements take `phil/notifications-bundle` 0.8, the minor version released with it, and no earlier
+  one.
+- **Break.** `ConversationRepository` has one method for each action: `start()`, `append()`, `join()`, `rejoin()`,
+  `read()`, `mute()` and `leave()` replace `save()`, `saveParticipation()` and `add()`. `ConversationStarted` is
+  dispatched once the first message is kept, right before its `MessageSent`. See
+  [the stores](doc/extension-points.md#conversationrepository-and-receptionrepository).
+- The development requirements accept `phil/privacy-bundle` 0.7, the minor version its main branch opens, as well as
+  0.6.
+
+### Fixed
+
+- A subject or a body with bytes that are not UTF-8 was kept as it came, and made the export of the member's data and
+  the deletion of their account fail. The bytes are replaced on writing, and in the export of the texts already kept.
+- Two writes at once undid each other: a page that marked a conversation read, or muted it, brought back a participant
+  who was leaving it. Each write changes its own part of the participation.
+- The notification of a new message showed the keys `phil_conversation.message.title` and `.body` until the application
+  translated them. The bundle gives them in English and French.
+- An open conversation loads the latest messages each time its connection to the Mercure hub opens: those sent during a
+  cut were missing until the next one when the hub no longer had them to replay. A hub that answered with an error left
+  the page without real time; the connection is opened again. See [Real time](doc/integrations.md#real-time).
+
+### Removed
+
+- **Break.** The bundle keeps no list of blocks of its own: `Reception::block()`, `Reception::unblock()`,
+  `Reception::blockedEitherWay()`, `ReceptionSettings::blocked()`, `hasBlocked()`, `block()`, `unblock()` and
+  `MAX_BLOCKS`, the third argument of `ReceptionSettings`, `ConversationTables::BLOCK` and the table
+  `phil_conversation_block` are gone. **The migration `doctrine:migrations:diff` writes drops that table: the blocks
+  are lost, and only a backup brings them back.** Before running it, back up the database and put these two queries in its
+  `up()`, after `CREATE TABLE phil_user_blocks_restriction` and right before `DROP TABLE phil_conversation_block`.
+  [Copying the blocks](doc/installation.md#copying-the-blocks-before-their-table-goes) explains each step.
+
+  ```sql
+  -- MySQL and MariaDB
+  UPDATE phil_user_blocks_restriction SET level = 'block', ends_at = NULL
+  WHERE EXISTS (
+      SELECT 1 FROM phil_conversation_block b
+      WHERE b.participant = phil_user_blocks_restriction.owner
+          AND CONCAT('member:', b.blocked) = phil_user_blocks_restriction.target
+  );
+  INSERT INTO phil_user_blocks_restriction (owner, target, level, since, ends_at)
+  SELECT b.participant, CONCAT('member:', b.blocked), 'block', UTC_TIMESTAMP(), NULL
+  FROM phil_conversation_block b
+  WHERE NOT EXISTS (
+      SELECT 1 FROM phil_user_blocks_restriction r
+      WHERE r.owner = b.participant AND r.target = CONCAT('member:', b.blocked)
+  );
+  ```
+
+  ```sql
+  -- PostgreSQL
+  UPDATE phil_user_blocks_restriction SET level = 'block', ends_at = NULL
+  WHERE EXISTS (
+      SELECT 1 FROM phil_conversation_block b
+      WHERE b.participant = phil_user_blocks_restriction.owner
+          AND 'member:' || b.blocked = phil_user_blocks_restriction.target
+  );
+  INSERT INTO phil_user_blocks_restriction (owner, target, level, since, ends_at)
+  SELECT b.participant, 'member:' || b.blocked, 'block', CURRENT_TIMESTAMP AT TIME ZONE 'UTC', NULL
+  FROM phil_conversation_block b
+  WHERE NOT EXISTS (
+      SELECT 1 FROM phil_user_blocks_restriction r
+      WHERE r.owner = b.participant AND r.target = 'member:' || b.blocked
+  );
+  ```
+
+  ```sql
+  -- SQLite
+  UPDATE phil_user_blocks_restriction SET level = 'block', ends_at = NULL
+  WHERE EXISTS (
+      SELECT 1 FROM phil_conversation_block b
+      WHERE b.participant = phil_user_blocks_restriction.owner
+          AND 'member:' || b.blocked = phil_user_blocks_restriction.target
+  );
+  INSERT INTO phil_user_blocks_restriction (owner, target, level, since, ends_at)
+  SELECT b.participant, 'member:' || b.blocked, 'block', CURRENT_TIMESTAMP, NULL
+  FROM phil_conversation_block b
+  WHERE NOT EXISTS (
+      SELECT 1 FROM phil_user_blocks_restriction r
+      WHERE r.owner = b.participant AND r.target = 'member:' || b.blocked
+  );
+  ```
+
+### Security
+
+- The erasure of a member left the subject of the conversations they had opened, readable by the others. It is wiped
+  with their messages; a group loses its subject with the person who opened it. For the people already erased, add
+  [this query](doc/installation.md#the-subjects-of-the-people-already-erased) to the migration.
+- A message, a reading or a mute at the moment of the erasure of its author wrote the erased participant again. The
+  erasure waits for the message and wipes it, or the message is refused.
+- Refuses `phil/notifications-bundle` before 0.8.0-alpha, its latest security release, when installed; earlier versions
+  are no longer accepted.
+- On MySQL and MariaDB, two participants whose identifiers differ by case or accents were one in the tables. A blocked
+  member wrote to `MEMBER-42` and `member-42` read it in their inbox, someone opened the conversations of a neighbour
+  whose identifier looked like theirs, and erasing `Ab3X` erased the messages of `aB3x`. The columns compare byte by
+  byte, and a row read for a participant is kept only when it names exactly that one.
+
 ## 0.2.2-alpha - 2026-12-22
 
 ### Changed

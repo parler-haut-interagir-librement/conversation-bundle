@@ -26,33 +26,41 @@ $group = $conversations->startGroup($ada, [$bob, ParticipantId::fromString('memb
 
 A direct conversation between two participants is unique: whoever writes first starts it, and a later
 `startDirect()`, either way, writes in it and brings back a participant who left. When both write their first message
-at once, the store refuses the second conversation, removes it and `startDirect()` writes in the one the other started;
-one `ConversationStarted` is dispatched. A group conversation holds 2 to
+at once, the store refuses the second conversation, keeps nothing of it and `startDirect()` writes in the one the other
+started; one `ConversationStarted` is dispatched. A group conversation holds 2 to
 `limits.group_size` participants, its author included; the others are given once each, the author left out.
 
 A body is trimmed and may not be empty nor longer than `limits.body_length` characters; a subject is trimmed, empty
-means none, and may not be longer than `limits.subject_length`. Each refusal throws `InvalidConversation`.
+means none, and may not be longer than `limits.subject_length`. Bytes that are not UTF-8 are replaced first, as
+`mb_scrub()` does. Each refusal throws `InvalidConversation`.
 
 ## Who may write to whom
 
 Each participant's `ReceptionSettings` say who may start a conversation with them — `WhoCanWrite::Everyone`, the
-default, `Contacts`, as the application's `ContactRelation` knows them, or `Nobody` — and whom they blocked, up to
-1 000 people:
+default, `Contacts`, as the application's `ContactRelation` knows them, or `Nobody`:
 
 ```php
 use Phil\ConversationBundle\Application\Reception;
 use Phil\ConversationBundle\Domain\Reception\WhoCanWrite;
 
 $reception->allow($bob, WhoCanWrite::Contacts);
-$reception->block($bob, $ada);
-$reception->unblock($bob, $ada);
 ```
 
-A block, either way, refuses a new conversation between the two and any message in their direct conversation. In a
-group, the blocked author still writes, but the one who blocked them is not notified. A message the settings refuse
-throws `WritingRefused`, whose message does not say why, so that nobody learns they are blocked. The settings apply
-when a conversation starts and when a participant brings someone into a group; a conversation already going on is not
-closed by a change of settings.
+The blocks are those of phil/user-blocks, in the service [`phil_conversation.user_blocks`](configuration.md#user_blocks)
+names; the bundle keeps none of its own. A participant is the member of the same identifier:
+
+```php
+use Phil\UserBlocks\UserBlocks;
+
+$userBlocks->block('bob', 'ada');
+```
+
+A block, either way, refuses a new conversation between the two and any message in their direct conversation. An ignore
+refuses the messages of the ignored member alone. In a group, the author still writes, but whoever blocks, ignores or
+mutes them, whom they block, or whose filters hide the message, is not notified. A message the settings refuse throws
+`WritingRefused`, whose message does not say why, so that nobody learns they are blocked. Who may start a conversation
+applies when a conversation starts and when a participant brings someone into a group; a conversation already going on
+is not closed by a change of settings.
 
 ## Writing and reading
 
@@ -66,9 +74,13 @@ $conversations->markRead($direct->id, $ada, end($page)->sequence()); // read up 
 
 Only the active participants of a conversation read and write it; anyone else, and a conversation that does not exist,
 meet `NotAParticipant`, the same for both. Each message has a sequence, given when it is kept, which orders the
-conversation and serves as the cursor of the pages. A message whose author's data was erased keeps its place with a
-null author and body. `markRead()` reads up to the sequence given, never past the last message, or up to the last
-message without one: a message that came after the page shown stays unread.
+conversation and serves as the cursor of the pages. A message whose author's data was erased keeps its place with a null
+author and body, and the conversation they opened loses its subject. `markRead()` reads up to the sequence given, never
+past the last message, or up to the last message without one: a message that came after the page shown stays unread.
+
+Reading, muting, leaving and writing each change only their own part of a participation: a page that marks a
+conversation read at the moment its reader leaves it does not bring them back. A message and an erasure of its author
+come one after the other: the erasure wipes the message, or the message is refused with `NotAParticipant`.
 
 ## The inbox
 
@@ -91,8 +103,8 @@ back when the other participant writes again, a group does not.
 
 Each conversation started dispatches `ConversationStarted`, and each message kept `MessageSent`, through the
 application's event dispatcher. Both carry identifiers only, never a subject nor a body. `MessageSent` names the active
-participants who receive the message, and among them those to notify: not having muted the conversation, not having
-blocked the author.
+participants who receive the message, and among them those to notify: not having muted the conversation, and not kept
+from it by a measure of phil/user-blocks.
 
 ```php
 use Phil\ConversationBundle\Application\Event\MessageSent;
@@ -116,13 +128,13 @@ With the routes imported, the bundle serves, for the participant signed in:
 |---|---|---|
 | `phil_conversation_inbox` | `/` | The inbox, its unread count and the link to the older conversations |
 | `phil_conversation_start` | `/new/{participant}` | The form that writes to a member, their direct conversation started or taken up again |
-| `phil_conversation_thread` | `/{id}` | A conversation, its reply form, the form that marks it read, and the forms that mute or leave it and block the others |
+| `phil_conversation_thread` | `/{id}` | A conversation, its reply form, the form that marks it read, the forms that mute or leave it and those that block the others |
 | `phil_conversation_messages` | `/{id}/messages` | The latest messages alone, which the real time loads again |
 | `phil_conversation_read` | `/{id}/read` | Posted by the form that marks it read, up to the message `up_to` the page showed |
 | `phil_conversation_reply` | `/{id}/reply` | Posted by the reply form |
 | `phil_conversation_mute` | `/{id}/mute` | Posted by the form that mutes |
 | `phil_conversation_leave` | `/{id}/leave` | Posted by the form that leaves |
-| `phil_conversation_settings` | `/settings` | The reception settings, and the forms that change them and unblock |
+| `phil_conversation_settings` | `/settings` | The reception settings and the form that changes them, the people blocked and the forms that unblock them |
 
 A link to a member's profile writes to them through `path('phil_conversation_start', {participant: member.id})`. Every
 form is posted with Symfony's stateless CSRF token `phil_conversation`; a request a browser says comes from another site
