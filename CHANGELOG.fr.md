@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=846994b36a0a0b33680eed6a2ad81e73834ed379e7989c9fa7a6b619711097b1 -->
+<!-- phil-dev source-sha256=b7956824fb84052888603e020cc207f0faaab8d9d888370bfd6ac159bdcd0973 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,33 @@
 Tous les changements notables de `phil/conversation-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.1-alpha - 2026-12-29
+
+**À la mise à niveau** : rien à exécuter sur MySQL ou PostgreSQL, où les index sont déjà là sous les mêmes noms. Si une
+migration qui les retirait a été exécutée sur MySQL, supprimez les doublons écrits depuis, puis le prochain diff les
+rajoute. Sur SQLite, le prochain diff écrit une migration qui reconstruit les tables avec leurs lignes ; d'ici là, les
+anciennes contraintes refusent toujours les doublons.
+
+### Corrigé
+
+- `doctrine:migrations:diff` n'écrit plus de migration qui retire les index uniques qui empêchent d'écrire deux fois une
+  conversation directe ou un message, `uniq_phil_conversation_direct` et `uniq_phil_conversation_message` : chaque diff
+  après le premier le faisait, et cette migration les enlevait sur MySQL et échouait sur PostgreSQL. Les tables les
+  déclarent maintenant comme des index uniques, ce que Doctrine relit.
+
+### Sécurité
+
+- [Le temps réel](doc/fr/integrations.md#temps-réel) demande un hub Mercure 1.1.10 ou plus récent, ou FrankenPHP 1.14.3
+  ou plus récent pour son hub intégré : sur Mercure 1.1.7 à 1.1.9, un seul abonné peut ralentir toute la publication du
+  hub (GHSA-rfxm-m5vr-5j49, haute), ce qu'aucune version du bundle ni de ses dépendances ne ferme.
+- Refuse `phil/notifications-bundle` avant la 0.9.0-alpha, sa dernière version de sécurité, quand il est installé ;
+  les versions antérieures ne sont plus acceptées.
+
+### Modifié
+
+- Les dépendances de développement prennent `phil/notifications-bundle` 0.9, la version mineure qui sort avec lui, et
+  aucune plus ancienne.
 
 ## 0.3.0-alpha - 2026-12-26
 
