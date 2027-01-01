@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=b7956824fb84052888603e020cc207f0faaab8d9d888370bfd6ac159bdcd0973 -->
+<!-- phil-dev source-sha256=e60cb9611dafeca94aa5c313c454b7edc33720f4804ac4696812d227f56c7221 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,18 @@
 Tous les changements notables de `phil/conversation-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.2-alpha - 2027-01-01
+
+### Modifié
+
+- Les dépendances de développement acceptent `phil/notifications-bundle` 0.10, la version mineure qu'ouvre sa branche
+  principale, ainsi que 0.9.
+
+### Corrigé
+
+- La documentation installe les recettes du kit une à la fois, et dit que `symfony/http-client` est nécessaire : sa
+  commande en nommait plusieurs, ce que `ux:install` refuse.
 
 ## 0.3.1-alpha - 2026-12-29
 
